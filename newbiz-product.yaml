@@ -1,0 +1,8 @@
+slug: llm-budget-guard-pro
+name: LLM Budget Guard Pro
+version: "0.2.0"
+product_format: cli_and_python_package
+cli_entrypoints:
+  lbg-pro: lbg_pro.cli:main
+smoke_commands:
+  - ["python3", "-m", "unittest", "discover", "-s", "tests", "-v"]

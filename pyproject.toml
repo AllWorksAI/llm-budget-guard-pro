@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-budget-guard-pro"
+version = "0.2.0"
+description = "Multi-team LLM spend attribution, provider invoice reconciliation (CSV/JSONL), CI eval-budget gate, and signed burn-rate alerts."
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+lbg-pro = "lbg_pro.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
