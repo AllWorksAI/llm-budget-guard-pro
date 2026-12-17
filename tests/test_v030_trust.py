@@ -381,6 +381,23 @@ class Item5LiteLLM(CliCase):
         rc, _, err = self.reconcile(self.usage(self.ROW), invoice)
         self.assertEqual(rc, 0, err)
 
+    def test_litellm_provider_prefix_matches_dated_bill_and_price_lookup(self):
+        row = {**self.ROW, "model": "openai/gpt-4o-2026-08-06", "spend": None}
+        row.pop("spend")
+        price_row = {**row, "input_tokens": 1000, "output_tokens": 100}
+        invoice = self.write(
+            "inv.json",
+            json.dumps(openai_page([openai_result("gpt-4o-2026-08-06, input_tokens", 0.003)])),
+        )
+        rc, res, err = self.reconcile(self.usage(price_row), invoice, "--prices", self.prices)
+        self.assertEqual((rc, res["matched"]), (0, True), err)
+
+    def test_litellm_only_strips_the_single_supported_provider_prefix(self):
+        router_row = cost_row("openrouter/openai/gpt-4o", 0.50)
+        invoice = self.write("inv.json", json.dumps(openai_page([openai_result("gpt-4o, input_tokens", 0.50)])))
+        rc, res, _ = self.reconcile(self.usage(router_row), invoice)
+        self.assertEqual((rc, res["matched"], res["discrepancy_count"]), (2, False, 2))
+
 
 class Item6InputErrors(CliCase):
     def test_missing_and_malformed_usage_files(self):
