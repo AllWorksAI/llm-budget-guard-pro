@@ -1,6 +1,6 @@
 slug: llm-budget-guard-pro
 name: LLM Budget Guard Pro
-version: "0.4.2"
+version: "0.4.3"
 product_format: cli_and_python_package
 cli_entrypoints:
   lbg-pro: lbg_pro.cli:main
@@ -9,12 +9,12 @@ smoke_commands:
 distribution:
   repository: https://github.com/AllWorksAI/llm-budget-guard-pro
   install: |
-    git clone --depth 1 --branch v0.4.2 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+    git clone --depth 1 --branch v0.4.3 https://github.com/AllWorksAI/llm-budget-guard-pro.git
     cd llm-budget-guard-pro
     python3 -m venv .venv && . .venv/bin/activate
     pip install .
     lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
-  example: https://github.com/AllWorksAI/llm-budget-guard-pro/blob/v0.4.2/examples/expected-reconcile-drift.json
+  example: https://github.com/AllWorksAI/llm-budget-guard-pro/blob/v0.4.3/examples/expected-reconcile-drift.json
   license: MIT
 landing:
   outcome: "See which team, project or model spent your LLM budget, and whether the provider's bill agrees with your own usage log."
