@@ -95,18 +95,28 @@ def micro_to_usd_str(micro: int) -> str:
     return f"{'-' if micro < 0 else ''}${whole}.{frac:06d}"
 
 
-_INVOICE_PROVIDER_PREFIX_RE = re.compile(r"^(?:openai|anthropic)/", re.IGNORECASE)
-
-
 def canonical_model(name: str) -> str:
-    """Reduce a log or invoice name to the model used for keys: 'openai/gpt-4o-2024-08-06, input' -> 'gpt-4o'.
+    """Reduce an invoice line item or dated variant to its model: 'gpt-4o-2024-08-06, input' -> 'gpt-4o'."""
+    return DATED_MODEL_RE.sub("", name.split(",", 1)[0].strip()) or name
 
-    Only the single leading `openai/` or `anthropic/` LiteLLM provider prefix is removed, because those are
-    the two provider billing exports this tool maps to. Other prefixes and aliases must still agree.
-    """
-    bare = name.split(",", 1)[0].strip()
-    bare = _INVOICE_PROVIDER_PREFIX_RE.sub("", bare)
-    return DATED_MODEL_RE.sub("", bare) or bare or name
+
+def _reconcile_model(name: str, provider: str | None = None) -> str:
+    """Canonical model key for reconciliation; opt-in provider strips one matching LiteLLM prefix only."""
+    text = name.split(",", 1)[0].strip()
+    if provider:
+        prefix = f"{provider.lower()}/"
+        if text.lower().startswith(prefix):
+            text = text[len(prefix):]
+    return DATED_MODEL_RE.sub("", text) or text or name
+
+
+def _model_price(model: str, prices: Prices | None, provider: str | None = None) -> dict[str, Decimal] | None:
+    """Exact name wins, then dated variant of the same name; opt-in provider adds only that provider's bare name."""
+    table = prices or {}
+    candidates = [model, DATED_MODEL_RE.sub("", model)]
+    if provider:
+        candidates.append(_reconcile_model(model, provider))
+    return next((table[c] for c in candidates if c in table), None)
 
 
 def _parse_utc(value: Any) -> datetime | None:
@@ -299,7 +309,7 @@ def _billable_tokens(event: dict[str, Any]) -> dict[str, int]:
     }
 
 
-def compute_event_cost_micro(event: dict[str, Any], prices: Prices | None = None) -> int:
+def compute_event_cost_micro(event: dict[str, Any], prices: Prices | None = None, provider: str | None = None) -> int:
     """Return the row's recorded cost, or tokens times the supplied prices. Never guesses: raises UnmeasurableError."""
     for field in ("cost_micro_usd", *USAGE_COST_FIELDS):
         if event.get(field) is None:
@@ -318,7 +328,7 @@ def compute_event_cost_micro(event: dict[str, Any], prices: Prices | None = None
 
     tokens = _billable_tokens(event)
     model = str(event.get("model") or "").strip()
-    price = (prices or {}).get(model) or (prices or {}).get(canonical_model(model))
+    price = _model_price(model, prices, provider)
     if price is None:
         raise UnmeasurableError("unpriced_model", f"no recorded cost and no price supplied for model {model!r}")
     missing = [part for part, count in tokens.items() if count and part not in price]
@@ -336,7 +346,8 @@ def _has_tokens(event: dict[str, Any]) -> bool:
 
 
 def _measure(
-    events: list[dict[str, Any]], prices: Prices | None, *, need_date: bool = False, cycle_prefix: str = ""
+    events: list[dict[str, Any]], prices: Prices | None, *, need_date: bool = False, cycle_prefix: str = "",
+    provider: str | None = None
 ) -> tuple[list[tuple[dict[str, Any], str, int]], dict[str, Any]]:
     """Cost every row in scope. Returns (event, UTC day, micro-USD) rows and a report on what could not be measured."""
     rows: list[tuple[dict[str, Any], str, int]] = []
@@ -350,7 +361,7 @@ def _measure(
             if (need_date or cycle_prefix) and not day:
                 problem = "no date" if when is None else f"cannot read {when!r} as a date"
                 raise UnmeasurableError("missing_date", f"{problem} in {', '.join(USAGE_DATE_FIELDS)}")
-            rows.append((event, day, compute_event_cost_micro(event, prices)))
+            rows.append((event, day, compute_event_cost_micro(event, prices, provider)))
         except UnmeasurableError as exc:
             model = str(event.get("model") or "unknown")
             failures.append({"row": idx, "model": model, "reason": exc.reason, "detail": str(exc)})
@@ -545,11 +556,14 @@ def reconcile_invoice(
     *,
     tolerance_bps: int = 200,
     prices: Prices | None = None,
+    provider: str | None = None,
 ) -> dict[str, Any]:
     if not 0 <= tolerance_bps < 10_000:
         raise ValueError("tolerance_bps must be between 0 and 9999 (10000 would accept any difference)")
     billing_rows = load_billing_export(invoice_path)
-    usage_rows, report = _measure(usage_events, prices, need_date=True)
+    if provider is not None and provider not in ("openai", "anthropic"):
+        raise ValueError("provider must be 'openai' or 'anthropic'")
+    usage_rows, report = _measure(usage_events, prices, need_date=True, provider=provider)
 
     recorded: dict[tuple[str, str], int] = {}
     billed: dict[tuple[str, str], int] = {}
@@ -557,7 +571,7 @@ def reconcile_invoice(
     line_items: dict[tuple[str, str], set[str]] = {}
     for ev, day, cost in usage_rows:
         name = str(ev.get("model") or "unknown").strip()
-        key = (day, canonical_model(name))
+        key = (day, _reconcile_model(name, provider))
         recorded[key] = recorded.get(key, 0) + cost
         usage_models.setdefault(key, set()).add(name)
     for item in billing_rows:

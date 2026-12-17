@@ -381,7 +381,7 @@ class Item5LiteLLM(CliCase):
         rc, _, err = self.reconcile(self.usage(self.ROW), invoice)
         self.assertEqual(rc, 0, err)
 
-    def test_litellm_provider_prefix_matches_dated_bill_and_price_lookup(self):
+    def test_litellm_provider_prefix_matches_dated_bill_and_price_lookup_only_when_opted_in(self):
         row = {**self.ROW, "model": "openai/gpt-4o-2026-08-06", "spend": None}
         row.pop("spend")
         price_row = {**row, "input_tokens": 1000, "output_tokens": 100}
@@ -389,14 +389,38 @@ class Item5LiteLLM(CliCase):
             "inv.json",
             json.dumps(openai_page([openai_result("gpt-4o-2026-08-06, input_tokens", 0.003)])),
         )
-        rc, res, err = self.reconcile(self.usage(price_row), invoice, "--prices", self.prices)
+        # Without --provider the prefixed usage model has no matching price and is unmeasured (exit 4), never guessed.
+        rc, res, _ = self.reconcile(self.usage(price_row), invoice, "--prices", self.prices)
+        self.assertEqual((rc, res["matched"], res["measured"]), (4, False, False))
+        rc, res, err = self.reconcile(
+            self.usage(price_row), invoice, "--prices", self.prices, "--provider", "openai"
+        )
         self.assertEqual((rc, res["matched"]), (0, True), err)
 
-    def test_litellm_only_strips_the_single_supported_provider_prefix(self):
-        router_row = cost_row("openrouter/openai/gpt-4o", 0.50)
+    def test_litellm_provider_option_does_not_strip_other_providers_or_router_prefixes(self):
         invoice = self.write("inv.json", json.dumps(openai_page([openai_result("gpt-4o, input_tokens", 0.50)])))
-        rc, res, _ = self.reconcile(self.usage(router_row), invoice)
-        self.assertEqual((rc, res["matched"], res["discrepancy_count"]), (2, False, 2))
+        for model in ("anthropic/gpt-4o", "openrouter/openai/gpt-4o", "gpt-4o"):
+            provider = "openai" if model != "gpt-4o" else None
+            row = cost_row(model, 0.50)
+            rc, res, _ = self.reconcile(self.usage(row), invoice, *(["--provider", provider] if provider else []))
+            if model == "gpt-4o":
+                self.assertEqual((rc, res["matched"]), (0, True))
+            else:
+                self.assertEqual((rc, res["matched"]), (2, False), model)
+
+    def test_prefixed_price_table_is_used_before_bare_provider_price(self):
+        prices = self.write("prices.json", json.dumps({
+            "gpt-4o": {"input_per_million": 2, "output_per_million": 10},
+            "openai/gpt-4o": {"input_per_million": 4, "output_per_million": 20},
+        }))
+        invoice = self.write("inv.json", json.dumps(openai_page([openai_result("gpt-4o, input_tokens", 0.012)])))
+        row = {**self.ROW, "model": "openai/gpt-4o-2026-08-06", "spend": None, "input_tokens": 3000, "output_tokens": 0}
+        row.pop("spend")
+        # 3000 input tokens * $4/M = $0.012, from the exact prefixed dated-table entry (not bare gpt-4o $2/M).
+        rc, res, err = self.reconcile(
+            self.usage(row), invoice, "--prices", prices, "--provider", "openai"
+        )
+        self.assertEqual((rc, res["matched"]), (0, True), err)
 
 
 class Item6InputErrors(CliCase):

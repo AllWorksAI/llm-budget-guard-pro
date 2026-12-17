@@ -57,6 +57,12 @@ def main(argv: list[str] | None = None) -> int:
     p_rec.add_argument("--usage", required=True, type=Path)
     p_rec.add_argument("--invoice", required=True, type=Path)
     p_rec.add_argument("--tolerance-bps", type=int, default=200)
+    p_rec.add_argument(
+        "--provider",
+        choices=("openai", "anthropic"),
+        default=None,
+        help="Strip one leading <provider>/ prefix from usage model names only (bill models stay as-is)",
+    )
 
     p_ci = sub.add_parser("ci-gate", help="Enforce CI eval spend ceiling and regression limit")
     p_ci.add_argument("--usage", required=True, type=Path)
@@ -113,7 +119,8 @@ def _run(args: argparse.Namespace) -> int:
 
     if args.cmd == "reconcile":
         res = engine.reconcile_invoice(
-            engine.load_usage_jsonl(args.usage), args.invoice, tolerance_bps=args.tolerance_bps, prices=prices
+            engine.load_usage_jsonl(args.usage), args.invoice,
+            tolerance_bps=args.tolerance_bps, prices=prices, provider=args.provider
         )
         print(json.dumps(res, indent=2))
         if not res["measured"]:
