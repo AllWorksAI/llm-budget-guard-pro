@@ -21,3 +21,9 @@ sales_contract:
     stdout_contains: "\"matched\": true"
   policy:
     updates: minor_versions
+landing:
+  outcome: "See which team, project or model spent your LLM budget, and whether the provider's bill agrees with your own usage log."
+  problem: "The invoice says one number and your logs say another. Finding out which day and which model explains the gap usually means an afternoon in a spreadsheet, and a CI evaluation that quietly got more expensive is only noticed at the end of the month."
+  why: "It works offline on files you already have, so no prompts, keys or billing data leave your machine. When a cost cannot be established it says so instead of counting it as zero."
+  scope: "A Python command-line tool: cost attribution, per-day and per-model reconciliation against OpenAI and Anthropic cost exports, and a CI cost gate. It reads files after the fact and does not block requests. The export formats follow the providers' documentation and have not yet been tried on a customer's own export."
+  audience: "small engineering teams running LLM agents, RAG or evaluation pipelines"
