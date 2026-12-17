@@ -1,29 +1,35 @@
 # LLM Budget Guard Pro
 
-An offline command-line tool that answers two questions from files you already have:
+**Free and open source (MIT).** An offline command-line tool that answers two questions from files you already have:
 
 - **Who spent it?** Attribute LLM spend in your usage log to teams, projects and models.
 - **Does the bill agree with our log?** Compare the log with a provider cost export, per UTC day and model.
 
 It also has a CI check that fails when a run costs too much, or when its cost cannot be established.
-It makes no network calls, needs no account or licence key, and has no dependencies beyond Python 3.10+.
+It makes no network calls, needs no account, and has no dependencies beyond Python 3.10+.
 
 **Use something else to enforce budgets.** This tool reads files after the fact and cannot stop a request.
 To block spend, use [LiteLLM proxy budgets](https://docs.litellm.ai/docs/proxy/users) or your provider's own limits.
 
 ## Quickstart
 
-Extract the archive first and stay in its folder: the examples below read files from `examples/`. All example data is
-synthetic: the models, prices and amounts are made up.
+Requires Python 3.10+. Clone the pinned release, install it in a virtual environment, and stay in the repository folder: the examples below read files from `examples/`. All example data is synthetic: the models, prices and amounts are made up.
 
 ```bash
-tar -xzf llm-budget-guard-pro-0.3.0.tar.gz
-cd llm-budget-guard-pro-0.3.0
+git clone --depth 1 --branch v0.4.0 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+cd llm-budget-guard-pro
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
 ```
 
-`pip` builds from source, so it fetches `setuptools` from PyPI unless you already have it.
+You can also run the package without cloning (the examples are in the repository):
+
+```bash
+pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.0
+lbg-pro --help
+```
+
+`pip` builds from source, so it fetches build dependencies from PyPI unless you already have them.
 
 **1. An invoice that agrees with the log** (exit code 0, output in `examples/expected-reconcile.json`):
 
@@ -170,12 +176,11 @@ than `--tolerance-bps` (default 200, which is 2% of the larger side).
 - Each row is rounded to the nearest micro-USD.
 - Only USD is supported.
 
-## Support & Refunds
+## Getting help
 
-For questions and bug reports, write to `content@allworksai.com`. For help with a delivery, or a refund within 14 days of
-buying, add your order ID.
+Open an issue at <https://github.com/AllWorksAI/llm-budget-guard-pro/issues> or write to `content@allworksai.com`.
+Bug reports with a minimal synthetic usage/invoice pair are especially useful.
 
 ## License
 
-Commercial, see `LICENSE`. In short: the organisation that bought it may use, copy and modify it internally, but not resell
-or redistribute it.
+MIT, see [`LICENSE`](LICENSE). You may use, modify, redistribute and embed it, including commercially.

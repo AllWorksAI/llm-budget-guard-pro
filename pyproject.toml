@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-budget-guard-pro"
-version = "0.3.0"
+version = "0.4.0"
 description = "Multi-team LLM spend attribution, provider invoice reconciliation (JSON/JSONL/CSV), CI eval-budget gate, and signed burn-rate alert payloads."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "LicenseRef-AllWorksAI-Commercial"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "AllWorksAI"}]
 

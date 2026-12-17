@@ -1,38 +1,24 @@
 slug: llm-budget-guard-pro
 name: LLM Budget Guard Pro
-version: "0.3.0"
+version: "0.4.0"
 product_format: cli_and_python_package
 cli_entrypoints:
   lbg-pro: lbg_pro.cli:main
 smoke_commands:
   - ["python3", "-m", "unittest", "discover", "-s", "tests", "-v"]
-sales_contract:
-  product_type: paid_download_cli
-  license:
-    method: none
-    offline: true
-  plans:
-    - {id: standard, price_minor: 4900, currency: USD, billing_interval: one_time, term_days: 0, entitlement: {}}
-  delivery:
-    method: archive_only
-    instructions: |
-      Extract the archive first: the example below reads files from its examples/ folder. You need Python 3.10 or newer.
-
-      tar -xzf llm-budget-guard-pro-0.3.0.tar.gz
-      cd llm-budget-guard-pro-0.3.0
-      python3 -m venv .venv && . .venv/bin/activate
-      pip install .
-      lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
-
-      The last command prints "matched": true. README.md in the same folder explains the rest.
-  activation:
-    command: [lbg-pro, reconcile, --usage, examples/usage.jsonl, --invoice, examples/invoice.json, --prices, examples/prices.json]
-    stdout_contains: "\"matched\": true"
-  policy:
-    updates: minor_versions
+distribution:
+  repository: https://github.com/AllWorksAI/llm-budget-guard-pro
+  install: |
+    git clone --depth 1 --branch v0.4.0 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+    cd llm-budget-guard-pro
+    python3 -m venv .venv && . .venv/bin/activate
+    pip install .
+    lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
+  example: https://github.com/AllWorksAI/llm-budget-guard-pro/blob/v0.4.0/examples/expected-reconcile-drift.json
+  license: MIT
 landing:
   outcome: "See which team, project or model spent your LLM budget, and whether the provider's bill agrees with your own usage log."
   problem: "The invoice says one number and your logs say another. Finding out which day and which model explains the gap usually means an afternoon in a spreadsheet, and a CI evaluation that quietly got more expensive is only noticed at the end of the month."
   why: "It works offline on files you already have, so no prompts, keys or billing data leave your machine. When a cost cannot be established it says so instead of counting it as zero."
-  scope: "A Python command-line tool: cost attribution, per-day and per-model reconciliation against OpenAI and Anthropic cost exports, and a CI cost gate. It reads files after the fact and does not block requests. The export formats follow the providers' documentation and have not yet been tried on a customer's own export."
+  scope: "A free, MIT-licensed Python command-line tool: cost attribution, per-day and per-model reconciliation against OpenAI and Anthropic cost exports, and a CI cost gate. Install from the public repository with pip, run the included synthetic examples immediately, and inspect every line of source. It reads files after the fact and does not block requests. The export formats follow the providers' documentation and have not yet been tried on a customer's own export."
   audience: "small engineering teams running LLM agents, RAG or evaluation pipelines"

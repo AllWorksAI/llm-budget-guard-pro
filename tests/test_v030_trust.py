@@ -567,11 +567,10 @@ class Delivery(CliCase):
     def read(self, name):
         return (self.ROOT / name).read_text(encoding="utf-8")
 
-    def test_buyer_is_told_to_extract_the_archive_before_the_activation_example(self):
-        folder = f"llm-budget-guard-pro-{__version__}"
+    def test_buyer_is_told_how_to_run_the_public_release(self):
         steps = [
-            f"tar -xzf {folder}.tar.gz",
-            f"cd {folder}",
+            f"git clone --depth 1 --branch v{__version__} https://github.com/AllWorksAI/llm-budget-guard-pro.git",
+            "cd llm-budget-guard-pro",
             "python3 -m venv .venv && . .venv/bin/activate",
             "pip install .",
             "lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json",
@@ -580,12 +579,11 @@ class Delivery(CliCase):
             found = [self.read(name).find(step) for step in steps]
             self.assertNotIn(-1, found, name)
             self.assertEqual(found, sorted(found), name)
-        self.assertIn(f"command: [{steps[-1].replace(' ', ', ')}]", self.read("newbiz-product.yaml"))
 
     def test_license_statements_agree(self):
         for name in ("LICENSE", "README.md", "pyproject.toml"):
-            self.assertIn("Commercial", self.read(name), name)
-            self.assertNotRegex(self.read(name), r"\bMIT\b", name)
+            self.assertIn("MIT", self.read(name), name)
+            self.assertNotIn("Commercial", self.read(name), name)
 
 
 class Examples(CliCase):
