@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "llm-budget-guard-pro"
-version = "0.4.1"
+version = "0.4.2"
 description = "Multi-team LLM spend attribution, provider invoice reconciliation (JSON/JSONL/CSV), CI eval-budget gate, and signed burn-rate alert payloads."
 readme = "README.md"
 requires-python = ">=3.10"

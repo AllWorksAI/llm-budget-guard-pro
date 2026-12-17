@@ -95,9 +95,18 @@ def micro_to_usd_str(micro: int) -> str:
     return f"{'-' if micro < 0 else ''}${whole}.{frac:06d}"
 
 
+_INVOICE_PROVIDER_PREFIX_RE = re.compile(r"^(?:openai|anthropic)/", re.IGNORECASE)
+
+
 def canonical_model(name: str) -> str:
-    """Reduce an invoice line item or dated variant to its model: 'gpt-4o-2024-08-06, input' -> 'gpt-4o'."""
-    return DATED_MODEL_RE.sub("", name.split(",", 1)[0].strip()) or name
+    """Reduce a log or invoice name to the model used for keys: 'openai/gpt-4o-2024-08-06, input' -> 'gpt-4o'.
+
+    Only the single leading `openai/` or `anthropic/` LiteLLM provider prefix is removed, because those are
+    the two provider billing exports this tool maps to. Other prefixes and aliases must still agree.
+    """
+    bare = name.split(",", 1)[0].strip()
+    bare = _INVOICE_PROVIDER_PREFIX_RE.sub("", bare)
+    return DATED_MODEL_RE.sub("", bare) or bare or name
 
 
 def _parse_utc(value: Any) -> datetime | None:
@@ -309,7 +318,7 @@ def compute_event_cost_micro(event: dict[str, Any], prices: Prices | None = None
 
     tokens = _billable_tokens(event)
     model = str(event.get("model") or "").strip()
-    price = (prices or {}).get(model) or (prices or {}).get(DATED_MODEL_RE.sub("", model))
+    price = (prices or {}).get(model) or (prices or {}).get(canonical_model(model))
     if price is None:
         raise UnmeasurableError("unpriced_model", f"no recorded cost and no price supplied for model {model!r}")
     missing = [part for part, count in tokens.items() if count and part not in price]

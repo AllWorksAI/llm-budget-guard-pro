@@ -1,0 +1,4 @@
+{"request_id":"req_1","startTime":"2026-12-01T09:00:00.000Z","model":"openai/example-large-2026-01-01","spend":0.9,"team_id":"search"}
+{"request_id":"req_2","startTime":"2026-12-01T11:30:00.000Z","model":"anthropic/example-small","spend":0.4,"team_id":"support"}
+{"request_id":"req_3","startTime":"2026-12-02T08:15:00.000Z","model":"openai/example-large","spend":1.2,"team_id":"search"}
+{"request_id":"req_4","startTime":"2026-12-02T14:00:00.000Z","model":"anthropic/example-small","spend":0.35,"team_id":"evals"}

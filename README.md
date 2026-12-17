@@ -28,7 +28,7 @@ order; nothing is charged. Do not send API keys or real billing exports until we
 Requires Python 3.10+. Clone the pinned release, install it in a virtual environment, and stay in the repository folder: the examples below read files from `examples/`. All example data is synthetic: the models, prices and amounts are made up.
 
 ```bash
-git clone --depth 1 --branch v0.4.1 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+git clone --depth 1 --branch v0.4.2 https://github.com/AllWorksAI/llm-budget-guard-pro.git
 cd llm-budget-guard-pro
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
@@ -37,7 +37,7 @@ pip install .
 You can also run the package without cloning (the examples are in the repository):
 
 ```bash
-pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.1
+pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.2
 lbg-pro --help
 ```
 
@@ -139,6 +139,16 @@ reasoning tokens out of the output count, so such rows need a recorded cost.
 Cached tokens are read from OpenAI's `*_tokens_details` (part of the input count) and Anthropic's
 `cache_read_input_tokens` / `cache_creation_input_tokens` (in addition to the input count).
 
+## LiteLLM spend-log example
+
+LiteLLM's `LiteLLM_SpendLogs` rows can be exported as JSON or JSONL and read directly: `startTime`, `model`, `spend` and `team_id` are recognised. A leading LiteLLM provider prefix `openai/` or `anthropic/` is ignored during reconciliation and price lookup, so `openai/gpt-4o-2024-08-06` matches `gpt-4o-2024-08-06, input_tokens` on the provider bill. Other prefixes or aliases still need to match.
+
+The synthetic `examples/litellm-spend.jsonl` reconciles against `examples/invoice.json` with exit code 0:
+
+```bash
+lbg-pro reconcile --usage examples/litellm-spend.jsonl --invoice examples/invoice.json
+```
+
 ## Prices file
 
 There is no built-in price list. Rows without a recorded cost need `--prices`, with the prices you actually pay in USD
@@ -178,7 +188,7 @@ than `--tolerance-bps` (default 200, which is 2% of the larger side).
 - The export formats were implemented from the providers' documentation. They have not been tried on a real customer export.
   Dashboard CSV downloads have not been checked; their columns must match the names above.
 - Dated versions of one model are combined in `reconcile`, so opposite errors in two versions on one day can cancel out.
-- Names must otherwise agree. `openai/gpt-4o` in a log does not match `gpt-4o` on an invoice and shows as two discrepancies.
+- A single leading `openai/` or `anthropic/` prefix is removed before matching. Other provider prefixes, router prefixes and aliases must agree with the bill (`openrouter/openai/gpt-4o` is not treated as `gpt-4o`).
 - One price applies per model. Batch, priority, fast, regional and long-context rates are not modelled. If you use them,
   record the cost per row.
 - A recorded cost of $0 is trusted, including one a proxy wrote because it did not know the price. Such rows are counted in
