@@ -1,0 +1,27 @@
+{
+  "events_counted": 4,
+  "total_micro_usd": 2850000,
+  "total_usd": "$2.850000",
+  "by_team_micro_usd": {
+    "evals": 350000,
+    "search": 2100000,
+    "support": 400000
+  },
+  "by_project_micro_usd": {
+    "default": 1200000,
+    "nightly": 350000,
+    "rag": 900000,
+    "triage": 400000
+  },
+  "by_model_micro_usd": {
+    "example-large": 1200000,
+    "example-large-2026-01-01": 900000,
+    "example-small": 750000
+  },
+  "measured": true,
+  "not_measured_reason": null,
+  "unmeasured_rows": 0,
+  "unpriced_models": [],
+  "unmeasured": [],
+  "zero_cost_rows_with_tokens": 0
+}

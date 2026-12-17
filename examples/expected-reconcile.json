@@ -1,0 +1,15 @@
+{
+  "matched": true,
+  "invoice_rows_parsed": 9,
+  "total_recorded_micro_usd": 2850000,
+  "total_billed_micro_usd": 2850000,
+  "net_delta_micro_usd": 0,
+  "discrepancy_count": 0,
+  "discrepancies": [],
+  "measured": true,
+  "not_measured_reason": null,
+  "unmeasured_rows": 0,
+  "unpriced_models": [],
+  "unmeasured": [],
+  "zero_cost_rows_with_tokens": 0
+}

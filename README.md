@@ -1,22 +1,165 @@
 # LLM Budget Guard Pro
 
-Local-first CLI & Python toolkit for engineering teams running LLM agents, RAG pipelines, and CI evals.
-Zero prompt or telemetry exfiltration: runs 100% locally and inside your CI runners.
+An offline command-line tool that answers two questions from files you already have:
 
-## Included Capabilities
-1. **Team & Feature Attribution (`lbg-pro attribute`)**: Aggregates JSONL usage logs across teams, projects, models, and billing cycles using integer micro-USD accounting.
-2. **Provider Invoice Reconciler (`lbg-pro reconcile`)**: Compares internal usage logs against OpenAI, Anthropic, LiteLLM, or standard CSV and JSONL billing exports, failing fast on malformed exports and flagging line-item drift.
-3. **CI Eval Spend Gate (`lbg-pro ci-gate`)**: Fails pull requests when an eval suite exceeds a per-run ceiling or regresses beyond baseline spend tolerance, emitting a GitHub Actions Markdown summary table.
-4. **Signed Burn-Rate Alert (`lbg-pro alert-payload`)**: Builds HMAC-SHA256 signed webhook payloads from live usage logs or explicit spend totals when projected cycle spend exceeds budget.
+- **Who spent it?** Attribute LLM spend in your usage log to teams, projects and models.
+- **Does the bill agree with our log?** Compare the log with a provider cost export, per UTC day and model.
 
-## Quick Verification
+It also has a CI check that fails when a run costs too much, or when its cost cannot be established.
+It makes no network calls, needs no account or licence key, and has no dependencies beyond Python 3.10+.
+
+**Use something else to enforce budgets.** This tool reads files after the fact and cannot stop a request.
+To block spend, use [LiteLLM proxy budgets](https://docs.litellm.ai/docs/proxy/users) or your provider's own limits.
+
+## Quickstart
+
+Run these from the extracted release folder. All example data is synthetic: the models, prices and amounts are made up.
+
 ```bash
-lbg-pro --help
-lbg-pro attribute --help
-lbg-pro reconcile --help
-lbg-pro ci-gate --help
-lbg-pro alert-payload --help
+python3 -m venv .venv && . .venv/bin/activate
+pip install .
 ```
 
+`pip` builds from source, so it fetches `setuptools` from PyPI unless you already have it.
+
+**1. An invoice that agrees with the log** (exit code 0, output in `examples/expected-reconcile.json`):
+
+```bash
+lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
+```
+
+**2. An invoice with spend the log does not explain** (exit code 2, output in `examples/expected-reconcile-drift.json`):
+
+```bash
+lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice-drift.json --prices examples/prices.json
+```
+
+The result names the day, the model and the invoice lines behind the $0.80 gap:
+
+```json
+{
+  "date": "2026-12-02",
+  "model": "example-large",
+  "recorded_micro_usd": 1200000,
+  "billed_micro_usd": 2000000,
+  "delta_micro_usd": 800000,
+  "drift_bps": 4000,
+  "invoice_line_items": [
+    "example-large-2026-01-01, input_tokens",
+    "example-large-2026-01-01, output_tokens"
+  ],
+  "usage_models": [
+    "example-large"
+  ]
+}
+```
+
+**3. Spend by team, project and model** (output in `examples/expected-attribute.json`):
+
+```bash
+lbg-pro attribute --usage examples/usage.jsonl --prices examples/prices.json
+```
+
+**4. A CI gate** (output in `examples/expected-ci-gate.md`, a Markdown table you can append to `$GITHUB_STEP_SUMMARY`):
+
+```bash
+lbg-pro ci-gate --usage examples/usage.jsonl --prices examples/prices.json --max-usd 5 --baseline-usd 2.80
+```
+
+**5. The same gate without prices** exits 4, because two rows have tokens but no known cost:
+
+```bash
+lbg-pro ci-gate --usage examples/usage.jsonl --max-usd 5
+```
+
+**6. A signed burn-rate payload.** This prints JSON and sends nothing; delivering it is up to you:
+
+```bash
+lbg-pro alert-payload --team search --usage examples/usage.jsonl --prices examples/prices.json --cycle 2026-12 --budget-usd 5 --elapsed-ratio 0.5 --secret demo-secret
+```
+
+`signature_sha256` is the HMAC-SHA256 of the exact `canonical_json` string. In real use, set `LBG_ALERT_SECRET`
+instead of passing `--secret`, which other users on the machine can see in the process list.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Measured, within limits, invoice matched |
+| 1 | `ci-gate`: spend limit or regression limit exceeded |
+| 2 | `reconcile`: discrepancies found. `alert-payload --fail-on-alert`: projected over budget |
+| 3 | Bad input: arguments, a missing or malformed file, an unrecognised export, an unknown `--team` |
+| 4 | Could not measure: no usage rows, or at least one row whose cost cannot be known |
+
+Code 4 takes precedence over 1 and 2. The output lists the total number of unmeasured rows and details for the first 20.
+
+## Usage file
+
+One JSON object per line. A JSON array of the same objects also works.
+
+| Field | Meaning |
+| --- | --- |
+| `timestamp`, `at`, `date` or `startTime` | ISO 8601 or Unix time. Converted to UTC; no offset means UTC. Required by `reconcile` and `--cycle` |
+| `model` | Model name |
+| `cost_micro_usd` (integer), `cost_usd`, `spend` or `response_cost` | Recorded cost, in that order of preference. Used as is |
+| `input_tokens` / `prompt_tokens`, `output_tokens` / `completion_tokens` | Used only when there is no recorded cost. Flat, or inside a `usage` object as provider SDKs return |
+| `team` or `team_id`, `project` | Optional, for attribution |
+
+A row is unmeasured, never counted as $0 or estimated, when it has a negative or invalid cost, incomplete token counts,
+a model without a price, cache tokens without a cache price or in a mix of provider styles, audio tokens, or web search requests.
+
+Cached tokens are read from OpenAI's `*_tokens_details` (part of the input count) and Anthropic's
+`cache_read_input_tokens` / `cache_creation_input_tokens` (in addition to the input count).
+
+## Prices file
+
+There is no built-in price list. Rows without a recorded cost need `--prices`, with the prices you actually pay in USD
+per million tokens. Use JSON as in `examples/prices.json`, or a CSV with a `model` column and these columns:
+
+| Column | Required |
+| --- | --- |
+| `input_per_million`, `output_per_million` | Yes |
+| `cache_read_per_million` | If rows have cache reads |
+| `cache_write_per_million` | If rows have cache writes (OpenAI 30 minutes, Anthropic 5 minutes, or lifetime not recorded) |
+| `cache_write_long_per_million` | If rows have long cache writes (OpenAI 12 hours, Anthropic 1 hour) |
+
+An exact model name wins. Otherwise a trailing date is ignored, so `gpt-4o-2024-08-06` uses the price of `gpt-4o`.
+
+## Invoice exports
+
+| Export | How to request it | Shape checked against |
+| --- | --- | --- |
+| OpenAI Costs API | `GET /v1/organization/costs` with `group_by=line_item` | [API reference](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage) |
+| Anthropic analytics cost | `GET /v1/organizations/analytics/cost` with `time_bucket_width=1d`, `group_by[]=model`, `group_by[]=cost_type` | [API reference](https://platform.claude.com/docs/en/api/beta/organization/analytics/cost/list) |
+| Anthropic cost report (legacy) | `GET /v1/organizations/cost_report` with `group_by[]=description` | [API reference](https://platform.claude.com/docs/en/api/beta/organization/cost_report/retrieve) |
+
+The documentation was read on 2026-12-17. Save the response as is, compact or pretty-printed. If it has several pages, put
+them all in one file in order; a file whose last page still says `has_more: true` is refused. Anthropic amounts are in cents
+and are converted.
+
+Flat CSV or JSON rows work too, with one date column (`date`, `start_time_iso`, `usage_date_utc`, `usage_date`, `spend_date`,
+`startTime`, `timestamp`), one model column (`model`, `line_item`, `model_group`) and one USD column (`amount_usd`,
+`cost_usd`, `total_cost_usd`, `amount_value`, `spend`, `response_cost`, or integer `cost_micro_usd`).
+
+Invoice lines are matched by model: the text after the first comma and a trailing date are dropped, so
+`gpt-4o-2024-08-06, input_tokens` is compared with `gpt-4o`. A discrepancy is reported when the two sides differ by more
+than `--tolerance-bps` (default 200, which is 2% of the larger side).
+
+## Limits
+
+- The export formats were implemented from the providers' documentation. They have not been tried on a real customer export.
+  Dashboard CSV downloads have not been checked; their columns must match the names above.
+- Dated versions of one model are combined in `reconcile`, so opposite errors in two versions on one day can cancel out.
+- Names must otherwise agree. `openai/gpt-4o` in a log does not match `gpt-4o` on an invoice and shows as two discrepancies.
+- One price applies per model. Batch, priority, fast, regional and long-context rates are not modelled. If you use them,
+  record the cost per row.
+- A recorded cost of $0 is trusted, including one a proxy wrote because it did not know the price. Such rows are counted in
+  `zero_cost_rows_with_tokens` when they have tokens.
+- Recorded costs are only as good as their source. Discounts, credits and charges that are not per model, such as web search,
+  appear as differences.
+- Each row is rounded to the nearest micro-USD.
+- Only USD is supported.
+
 ## Support & Refunds
+
 Contact `content@allworksai.com` with your order ID for delivery assistance, bug reports, or 14-day refund requests.

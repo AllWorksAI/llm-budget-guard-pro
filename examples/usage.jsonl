@@ -1,0 +1,4 @@
+{"timestamp": "2026-12-01T09:00:00Z", "team": "search", "project": "rag", "model": "example-large-2026-01-01", "usage": {"input_tokens": 400000, "output_tokens": 50000, "input_tokens_details": {"cached_tokens": 200000}}}
+{"timestamp": "2026-12-01T11:30:00Z", "team": "support", "project": "triage", "model": "example-small", "usage": {"prompt_tokens": 2000000, "completion_tokens": 500000}}
+{"startTime": "2026-12-02T08:15:00.000Z", "team_id": "search", "model": "example-large", "spend": 1.2}
+{"timestamp": "2026-12-02T14:00:00Z", "team": "evals", "project": "nightly", "model": "example-small", "cost_usd": 0.35}

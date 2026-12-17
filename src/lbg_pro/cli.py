@@ -7,19 +7,45 @@ import json
 import os
 from pathlib import Path
 import sys
+from typing import NoReturn
 
 from . import engine
 
+EXIT_CODES = """exit codes:
+  0  ok: measured, within limits, invoice matched
+  1  ci-gate: spend limit or regression limit exceeded
+  2  reconcile: discrepancies found; alert-payload --fail-on-alert: projected over budget
+  3  bad input: arguments, missing or malformed file, unrecognised export, unknown team
+  4  could not measure: no usage rows, or rows whose cost cannot be known"""
+
+
+class _Parser(argparse.ArgumentParser):
+    """argparse exits 2 on bad arguments, which would read as 'discrepancies found'. Use 3 instead."""
+
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        self.exit(3, f"{self.prog}: error: {message}\n")
+
+
+def _fail(code: int, error: str, detail: str) -> int:
+    print(json.dumps({"ok": False, "error": error, "detail": detail}), file=sys.stderr)
+    return code
+
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="lbg-pro", description="LLM Budget Guard Pro CLI")
+    parser = _Parser(
+        prog="lbg-pro",
+        description="LLM Budget Guard Pro CLI",
+        epilog=EXIT_CODES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_attr = sub.add_parser("attribute", help="Attribute JSONL usage across teams, projects, and models")
     p_attr.add_argument("--usage", required=True, type=Path)
     p_attr.add_argument("--cycle", default="", help="YYYY-MM prefix filter")
 
-    p_rec = sub.add_parser("reconcile", help="Reconcile JSONL usage against provider CSV or JSONL billing export")
+    p_rec = sub.add_parser("reconcile", help="Reconcile JSONL usage against a provider cost export (JSON, JSONL or CSV)")
     p_rec.add_argument("--usage", required=True, type=Path)
     p_rec.add_argument("--invoice", required=True, type=Path)
     p_rec.add_argument("--tolerance-bps", type=int, default=200)
@@ -30,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
     p_ci.add_argument("--baseline-usd", type=float, default=None)
     p_ci.add_argument("--max-regression-pct", type=float, default=15.0)
 
-    p_alert = sub.add_parser("alert-payload", help="Build HMAC-SHA256 signed burn-rate webhook payload")
+    p_alert = sub.add_parser("alert-payload", help="Print an HMAC-SHA256 signed burn-rate JSON payload (sends nothing)")
     p_alert.add_argument("--team", required=True, help="Team identifier (or 'all' when aggregating --usage)")
     spend_group = p_alert.add_mutually_exclusive_group(required=True)
     spend_group.add_argument("--spent-usd", type=float, default=None, help="Explicit spent USD for the cycle")
@@ -49,21 +75,41 @@ def main(argv: list[str] | None = None) -> int:
         help="Exit with status 2 when projected cycle spend exceeds budget",
     )
 
+    for p in (p_attr, p_rec, p_ci, p_alert):
+        p.add_argument(
+            "--prices",
+            type=Path,
+            default=None,
+            help="JSON or CSV with USD prices per million tokens, for usage rows that carry no cost",
+        )
+
     args = parser.parse_args(argv)
+    try:
+        return _run(args)
+    except engine.UsageFormatError as exc:
+        return _fail(3, "usage_file_error", str(exc))
+    except engine.PriceFileError as exc:
+        return _fail(3, "price_file_error", str(exc))
+    except engine.InvoiceFormatError as exc:
+        return _fail(3, "invoice_format_error", str(exc))
+    except ValueError as exc:
+        return _fail(3, "invalid_argument", str(exc))
+
+
+def _run(args: argparse.Namespace) -> int:
+    prices = engine.load_prices(args.prices) if args.prices else None
     if args.cmd == "attribute":
-        res = engine.attribute_usage(engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle)
+        res = engine.attribute_usage(engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle, prices=prices)
         print(json.dumps(res, indent=2))
-        return 0
+        return 0 if res["measured"] else 4
 
     if args.cmd == "reconcile":
-        try:
-            res = engine.reconcile_invoice(
-                engine.load_usage_jsonl(args.usage), args.invoice, tolerance_bps=args.tolerance_bps
-            )
-        except engine.InvoiceFormatError as exc:
-            print(json.dumps({"ok": False, "error": "invoice_format_error", "detail": str(exc)}), file=sys.stderr)
-            return 3
+        res = engine.reconcile_invoice(
+            engine.load_usage_jsonl(args.usage), args.invoice, tolerance_bps=args.tolerance_bps, prices=prices
+        )
         print(json.dumps(res, indent=2))
+        if not res["measured"]:
+            return 4
         return 0 if res["matched"] else 2
 
     if args.cmd == "ci-gate":
@@ -72,30 +118,28 @@ def main(argv: list[str] | None = None) -> int:
             max_run_usd=args.max_usd,
             baseline_usd=args.baseline_usd,
             max_regression_pct=args.max_regression_pct,
+            prices=prices,
         )
         print(res["markdown_summary"])
+        if not res["measured"]:
+            return 4
         return 0 if res["passed"] else 1
 
     if args.cmd == "alert-payload":
         secret = (args.secret or os.environ.get("LBG_ALERT_SECRET") or "").strip()
         if not secret:
-            print(
-                json.dumps(
-                    {
-                        "ok": False,
-                        "error": "missing_signing_secret",
-                        "detail": "Pass --secret or set LBG_ALERT_SECRET",
-                    }
-                ),
-                file=sys.stderr,
-            )
-            return 3
+            return _fail(3, "missing_signing_secret", "Pass --secret or set LBG_ALERT_SECRET")
         if args.usage is not None:
-            attr = engine.attribute_usage(engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle)
-            if args.team == "all":
-                spent_micro = int(attr["total_micro_usd"])
-            else:
-                spent_micro = int(attr["by_team_micro_usd"].get(args.team, 0))
+            attr = engine.attribute_usage(
+                engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle, prices=prices
+            )
+            by_team = attr["by_team_micro_usd"]
+            if not attr["measured"]:
+                detail = [attr["not_measured_reason"], *(f"row {f['row']}: {f['detail']}" for f in attr["unmeasured"])]
+                return _fail(4, "usage_not_measured", "; ".join(detail))
+            if args.team != "all" and args.team not in by_team:
+                return _fail(3, "unknown_team", f"team {args.team!r} is not in the usage; found: {', '.join(by_team)}")
+            spent_micro = attr["total_micro_usd"] if args.team == "all" else by_team[args.team]
         else:
             spent_micro = engine.usd_to_micro(args.spent_usd)
         budget_micro = engine.usd_to_micro(args.budget_usd)

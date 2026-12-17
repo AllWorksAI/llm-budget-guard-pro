@@ -21,6 +21,7 @@ class LbgProTests(unittest.TestCase):
                 "model": "gpt-4o",
                 "input_tokens": 2000,
                 "output_tokens": 1000,
+                "cost_usd": 0.015,
             },
             {
                 "timestamp": "2026-12-15T11:00:00Z",

@@ -1,0 +1,31 @@
+{
+  "matched": false,
+  "invoice_rows_parsed": 9,
+  "total_recorded_micro_usd": 2850000,
+  "total_billed_micro_usd": 3650000,
+  "net_delta_micro_usd": 800000,
+  "discrepancy_count": 1,
+  "discrepancies": [
+    {
+      "date": "2026-12-02",
+      "model": "example-large",
+      "recorded_micro_usd": 1200000,
+      "billed_micro_usd": 2000000,
+      "delta_micro_usd": 800000,
+      "drift_bps": 4000,
+      "invoice_line_items": [
+        "example-large-2026-01-01, input_tokens",
+        "example-large-2026-01-01, output_tokens"
+      ],
+      "usage_models": [
+        "example-large"
+      ]
+    }
+  ],
+  "measured": true,
+  "not_measured_reason": null,
+  "unmeasured_rows": 0,
+  "unpriced_models": [],
+  "unmeasured": [],
+  "zero_cost_rows_with_tokens": 0
+}

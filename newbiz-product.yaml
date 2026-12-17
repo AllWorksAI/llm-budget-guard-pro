@@ -1,8 +1,23 @@
 slug: llm-budget-guard-pro
 name: LLM Budget Guard Pro
-version: "0.2.0"
+version: "0.3.0"
 product_format: cli_and_python_package
 cli_entrypoints:
   lbg-pro: lbg_pro.cli:main
 smoke_commands:
   - ["python3", "-m", "unittest", "discover", "-s", "tests", "-v"]
+sales_contract:
+  product_type: paid_download_cli
+  license:
+    method: none
+    offline: true
+  plans:
+    - {id: standard, price_minor: 4900, currency: USD, billing_interval: one_time, term_days: 0, entitlement: {}}
+  delivery:
+    method: archive_only
+    instructions: "Install with: pip install ./llm-budget-guard-pro-0.3.0.tar.gz"
+  activation:
+    command: [lbg-pro, reconcile, --usage, examples/usage.jsonl, --invoice, examples/invoice.json, --prices, examples/prices.json]
+    stdout_contains: "\"matched\": true"
+  policy:
+    updates: minor_versions
