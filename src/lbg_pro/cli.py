@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import sys
 from typing import NoReturn
 
@@ -27,6 +28,13 @@ class _Parser(argparse.ArgumentParser):
         self.exit(3, f"{self.prog}: error: {message}\n")
 
 
+def _cycle(text: str) -> str:
+    """A shorter prefix such as 2026-1 would silently select October to December."""
+    if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", text):
+        raise argparse.ArgumentTypeError(f"must be YYYY-MM with a month from 01 to 12, got {text!r}")
+    return text
+
+
 def _fail(code: int, error: str, detail: str) -> int:
     print(json.dumps({"ok": False, "error": error, "detail": detail}), file=sys.stderr)
     return code
@@ -43,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_attr = sub.add_parser("attribute", help="Attribute JSONL usage across teams, projects, and models")
     p_attr.add_argument("--usage", required=True, type=Path)
-    p_attr.add_argument("--cycle", default="", help="YYYY-MM prefix filter")
+    p_attr.add_argument("--cycle", type=_cycle, help="Only count this UTC month, YYYY-MM")
 
     p_rec = sub.add_parser("reconcile", help="Reconcile JSONL usage against a provider cost export (JSON, JSONL or CSV)")
     p_rec.add_argument("--usage", required=True, type=Path)
@@ -61,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     spend_group = p_alert.add_mutually_exclusive_group(required=True)
     spend_group.add_argument("--spent-usd", type=float, default=None, help="Explicit spent USD for the cycle")
     spend_group.add_argument("--usage", type=Path, default=None, help="Compute spent USD from usage JSONL")
-    p_alert.add_argument("--cycle", default="", help="Optional YYYY-MM filter when --usage is supplied")
+    p_alert.add_argument("--cycle", type=_cycle, help="Only count this UTC month, YYYY-MM, when --usage is supplied")
     p_alert.add_argument("--budget-usd", required=True, type=float)
     p_alert.add_argument("--elapsed-ratio", required=True, type=float, help="Cycle elapsed fraction in (0.0, 1.0]")
     p_alert.add_argument(
@@ -99,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args: argparse.Namespace) -> int:
     prices = engine.load_prices(args.prices) if args.prices else None
     if args.cmd == "attribute":
-        res = engine.attribute_usage(engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle, prices=prices)
+        res = engine.attribute_usage(engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle or "", prices=prices)
         print(json.dumps(res, indent=2))
         return 0 if res["measured"] else 4
 
@@ -131,7 +139,7 @@ def _run(args: argparse.Namespace) -> int:
             return _fail(3, "missing_signing_secret", "Pass --secret or set LBG_ALERT_SECRET")
         if args.usage is not None:
             attr = engine.attribute_usage(
-                engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle, prices=prices
+                engine.load_usage_jsonl(args.usage), cycle_prefix=args.cycle or "", prices=prices
             )
             by_team = attr["by_team_micro_usd"]
             if not attr["measured"]:

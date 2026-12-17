@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from lbg_pro import cli
+from lbg_pro import __version__, cli
 
 DAY = "2026-12-01"
 DAY_START = 1796083200  # 2026-12-01T00:00:00Z
@@ -448,6 +448,144 @@ class ReconcileMustMeasure(CliCase):
     def test_cycle_does_not_silently_skip_undated_rows(self):
         rc, res = self.attribute(cost_row("m", 1), {"model": "m", "cost_usd": 9}, extra=["--cycle", "2026-12"])
         self.assertEqual((rc, res["unmeasured"][0]["reason"]), (4, "missing_date"))
+
+
+class CycleArgument(CliCase):
+    def test_incomplete_or_impossible_month_is_refused(self):
+        usage = self.usage({"timestamp": "2026-11-05", "model": "m", "team": "core", "cost_usd": 1})
+        alert = ["alert-payload", "--team", "core", "--budget-usd", "5", "--elapsed-ratio", "1", "--secret", "s"]
+        commands = (["attribute", "--usage", usage], [*alert, "--usage", usage], [*alert, "--spent-usd", "1"])
+        for cmd in commands:
+            for bad in ("2026-1", "2026", "2026-13", "2026-00", "2026-11-05", "2026-11\n", ""):
+                rc, out, err = self.run_cli(*cmd, "--cycle", bad)
+                self.assertEqual((rc, out), (3, ""), (cmd[0], bad))
+                self.assertIn("YYYY-MM", err)
+            self.assertEqual(self.run_cli(*cmd, "--cycle", "2026-11")[0], 0)
+            self.assertEqual(self.run_cli(*cmd)[0], 0)
+
+
+class Timestamps(CliCase):
+    def day(self, stamp):
+        """The UTC day a row is counted on, or the reason why it is not."""
+        for day in ("2026-11-30", "2026-12-01", "2026-12-02"):
+            invoice = self.write("inv.csv", f"date,model,amount_usd\n{day},m,1\n")
+            rc, res, _ = self.reconcile(self.usage({"timestamp": stamp, "model": "m", "cost_usd": 1}), invoice)
+            if rc == 4:
+                return res["unmeasured"][0]["reason"]
+            if rc == 0:
+                return day
+
+    def test_zone_and_time_are_used(self):
+        for stamp, day in {
+            "2026-12-01": "2026-12-01",
+            " 2026-12-01 ": "2026-12-01",
+            "2026-12-01T10": "2026-12-01",
+            "2026-12-01 23:59": "2026-12-01",
+            "2026-12-01t23:59:59z": "2026-12-01",
+            "2026-12-01T23:59:59,9Z": "2026-12-01",
+            "2026-12-01 23:30:00 UTC": "2026-12-01",
+            "2026-11-30 23:30:00.123 -0800 PST": "2026-12-01",
+            "2026-11-30 23:30:00.123456789 -0800 PST m=+0.000012345": "2026-12-01",
+            "2026-12-01 02:30:00 +0300 +03": "2026-11-30",
+            "2026-12-01 10:00:00 +0000 UTC": "2026-12-01",
+            "2026-12-01 23:30:00-08": "2026-12-02",
+            "2026-12-01T23:30:00-0800": "2026-12-02",
+            "2026-12-01T23:30:00.1-08:00": "2026-12-02",
+            "2026-12-01T23:30:00.1234567-08:00": "2026-12-02",
+            "2026-12-01T00:30:00+05:30": "2026-11-30",
+        }.items():
+            self.assertEqual(self.day(stamp), day, stamp)
+
+    def test_unreadable_text_is_a_missing_date_not_a_guessed_day(self):
+        for stamp in ("2026-12-01T25:99:00Z", "2026-12-01 23:30:00 PST", "2026-12-01T10:00:00-99:00", "2026-12-01Z",
+                      "2026-12-01 or so", "2026-12-01T", "2026-12-011", "2026-02-30", "2026-12-01T10:00:00-08:",
+                      "01/12/2026", True):
+            self.assertEqual(self.day(stamp), "missing_date", stamp)
+
+    def test_unreadable_invoice_date_is_refused(self):
+        usage = self.usage(cost_row("m", 1))
+        rc, _, err = self.reconcile(usage, self.write("inv.csv", f"date,model,amount_usd\n{DAY}T25:99:00Z,m,1\n"))
+        self.assertEqual(rc, 3)
+        self.assertIn("25:99", err)
+
+
+class ContradictingTokens(CliCase):
+    def price(self, usage):
+        rc, res = self.attribute({"model": "claude-x", "usage": usage}, extra=["--prices", self.prices])
+        return res["total_micro_usd"] if rc == 0 else res["unmeasured"][0]["reason"]
+
+    def test_contradictions_are_unmeasured(self):
+        chat = {"prompt_tokens": 100, "completion_tokens": 50}
+        for usage in (
+            {**chat, "total_tokens": 9000},
+            {**chat, "total_tokens": 149},
+            {**chat, "total_tokens": 0},
+            {**chat, "completion_tokens_details": {"reasoning_tokens": 51}},
+            {**chat, "reasoning_tokens": 51},
+            {"input_tokens": 100, "output_tokens": 50, "output_tokens_details": {"reasoning_tokens": 51}},
+            # Reasoning next to the output instead of inside it, as some OpenAI-compatible APIs report it.
+            {**chat, "total_tokens": 190, "completion_tokens_details": {"reasoning_tokens": 40}},
+            # Cached tokens inside the prompt must not be in the total a second time.
+            {**chat, "total_tokens": 170, "prompt_tokens_details": {"cached_tokens": 20}},
+            {"input_tokens": 100, "output_tokens": 50, "cache_read_input_tokens": 30, "total_tokens": 179},
+        ):
+            self.assertEqual(self.price(usage), "invalid_tokens", usage)
+
+    def test_provider_shapes_still_work(self):
+        chat = {"prompt_tokens": 100, "completion_tokens": 50}
+        anthropic = {
+            "input_tokens": 100,
+            "output_tokens": 50,
+            "cache_read_input_tokens": 30,
+            "cache_creation_input_tokens": 10,
+        }
+        for usage, micro in (
+            (chat, 1400),
+            ({**chat, "total_tokens": 150}, 1400),
+            ({**chat, "total_tokens": None}, 1400),
+            ({**chat, "total_tokens": 150, "completion_tokens_details": {"reasoning_tokens": 50}}, 1400),
+            ({**chat, "total_tokens": 150, "prompt_tokens_details": {"cached_tokens": 50}}, 1220),
+            (anthropic, 1462),
+            ({**anthropic, "total_tokens": 150}, 1462),
+            ({**anthropic, "total_tokens": 190}, 1462),
+            ({"prompt_tokens": 100, "total_tokens": 100}, 400),  # embeddings
+        ):
+            self.assertEqual(self.price(usage), micro, usage)
+
+    def test_image_tokens_are_not_priced_as_text(self):
+        for side in ("input", "output"):
+            usage = {"input_tokens": 100, "output_tokens": 50, "total_tokens": 150}
+            usage[f"{side}_tokens_details"] = {"image_tokens": 40, "text_tokens": 10}
+            self.assertEqual(self.price(usage), "unsupported_usage")
+            usage[f"{side}_tokens_details"] = {"image_tokens": 0}
+            self.assertEqual(self.price(usage), 1400)
+
+
+class Delivery(CliCase):
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def read(self, name):
+        return (self.ROOT / name).read_text(encoding="utf-8")
+
+    def test_buyer_is_told_to_extract_the_archive_before_the_activation_example(self):
+        folder = f"llm-budget-guard-pro-{__version__}"
+        steps = [
+            f"tar -xzf {folder}.tar.gz",
+            f"cd {folder}",
+            "python3 -m venv .venv && . .venv/bin/activate",
+            "pip install .",
+            "lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json",
+        ]
+        for name in ("newbiz-product.yaml", "README.md"):
+            found = [self.read(name).find(step) for step in steps]
+            self.assertNotIn(-1, found, name)
+            self.assertEqual(found, sorted(found), name)
+        self.assertIn(f"command: [{steps[-1].replace(' ', ', ')}]", self.read("newbiz-product.yaml"))
+
+    def test_license_statements_agree(self):
+        for name in ("LICENSE", "README.md", "pyproject.toml"):
+            self.assertIn("Commercial", self.read(name), name)
+            self.assertNotRegex(self.read(name), r"\bMIT\b", name)
 
 
 class Examples(CliCase):

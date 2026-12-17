@@ -27,7 +27,14 @@ from typing import Any, Iterator
 MICRO_USD = 1_000_000
 MICRO_USD_PER_CENT = 10_000
 MAX_LISTED_ROWS = 20
-DATE_PREFIX_RE = re.compile(r"^\d{4}-\d{2}-\d{2}")
+# A date, or ISO 8601 / RFC 3339, or Go's default text "2026-12-01 23:30:00.123 -0800 PST m=+0.01".
+# A zone name counts only after a numeric offset: on its own, "PST" cannot be converted reliably.
+TIMESTAMP_RE = re.compile(
+    r"(\d{4}-\d{2}-\d{2})"
+    r"(?:[Tt ](\d{2}(?::\d{2}){0,2})(?:(?<=:\d{2}:\d{2})[.,]\d+)?"
+    r"(?: ?(?:(Z|z|UTC|GMT)|([+-]\d{2})(?::?(\d{2}))?(?: (?:[A-Z]+|[+-]\d{2,4}))?(?: m=[+-][\d.]+)?))?)?",
+    re.ASCII,
+)
 DATED_MODEL_RE = re.compile(r"[-@](?:\d{4}-\d{2}-\d{2}|\d{8})$")
 
 DATE_FIELDS = ("date", "start_time_iso", "usage_date_utc", "usage_date", "spend_date", "startTime", "timestamp")
@@ -94,21 +101,21 @@ def canonical_model(name: str) -> str:
 
 
 def _parse_utc(value: Any) -> datetime | None:
-    """Parse ISO 8601 text or Unix seconds/milliseconds. Text without an offset is taken as UTC."""
+    """Parse timestamp text or Unix seconds/milliseconds. Text without an offset is taken as UTC.
+
+    Text that does not match as a whole is refused: its date part alone could be the wrong UTC day.
+    """
     if value is None or isinstance(value, bool):
         return None
     try:
         if isinstance(value, (int, float)):
             return datetime.fromtimestamp(value / 1000 if value > 1e11 else value, tz=timezone.utc)
-        text = str(value).strip()
-        if not DATE_PREFIX_RE.match(text):
+        match = TIMESTAMP_RE.fullmatch(str(value).strip())
+        if not match:
             return None
-        try:
-            iso = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", re.sub(r"\.\d+", "", text).replace("Z", "+00:00"))
-            parsed = datetime.fromisoformat(iso)
-        except ValueError:
-            parsed = datetime.fromisoformat(text[:10])
-        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+        day, time, _, hours, minutes = match.groups()
+        offset = f"{hours}:{minutes or '00'}" if hours else "+00:00"
+        return datetime.fromisoformat(f"{day}T{time or '00'}{offset}").astimezone(timezone.utc)
     except (ValueError, OverflowError, OSError):
         return None
 
@@ -232,8 +239,9 @@ def _billable_tokens(event: dict[str, Any]) -> dict[str, int]:
 
     in_details = details("input_tokens_details", "prompt_tokens_details")
     out_details = details("output_tokens_details", "completion_tokens_details")
-    if _count(in_details, "audio_tokens") or _count(out_details, "audio_tokens"):
-        raise UnmeasurableError("unsupported_usage", "audio tokens are not covered by text token prices")
+    for kind in ("audio", "image"):
+        if _count(in_details, f"{kind}_tokens") or _count(out_details, f"{kind}_tokens"):
+            raise UnmeasurableError("unsupported_usage", f"{kind} tokens are not covered by text token prices")
     if _count(details("server_tool_use"), "web_search_requests"):
         raise UnmeasurableError("unsupported_usage", "web search requests are not covered by token prices")
 
@@ -266,6 +274,13 @@ def _billable_tokens(event: dict[str, Any]) -> dict[str, int]:
         )
     if inside > tokens_in:
         raise UnmeasurableError("invalid_tokens", f"cache tokens {inside} exceed input tokens {tokens_in}")
+    reasoning = max(_count(out_details, "reasoning_tokens") or 0, _count(fields, "reasoning_tokens") or 0)
+    if reasoning > tokens_out:
+        raise UnmeasurableError("invalid_tokens", f"reasoning tokens {reasoning} exceed output tokens {tokens_out}")
+    # Anthropic sends no total. A proxy that adds one may or may not include the cache tokens next to the input.
+    total, parts = _count(fields, "total_tokens"), tokens_in + tokens_out
+    if total is not None and total not in (parts, parts + beside):
+        raise UnmeasurableError("invalid_tokens", f"total_tokens {total} is not input {tokens_in} + output {tokens_out}")
     return {
         "input": tokens_in - inside,
         "output": tokens_out,
@@ -318,12 +333,14 @@ def _measure(
     rows: list[tuple[dict[str, Any], str, int]] = []
     failures: list[dict[str, Any]] = []
     for idx, event in enumerate(events, start=1):
-        day = _utc_day(_first_present(event, USAGE_DATE_FIELDS))
+        when = _first_present(event, USAGE_DATE_FIELDS)
+        day = _utc_day(when)
         if cycle_prefix and day and not day.startswith(cycle_prefix):
             continue
         try:
             if (need_date or cycle_prefix) and not day:
-                raise UnmeasurableError("missing_date", f"no usable date in {', '.join(USAGE_DATE_FIELDS)}")
+                problem = "no date" if when is None else f"cannot read {when!r} as a date"
+                raise UnmeasurableError("missing_date", f"{problem} in {', '.join(USAGE_DATE_FIELDS)}")
             rows.append((event, day, compute_event_cost_micro(event, prices)))
         except UnmeasurableError as exc:
             model = str(event.get("model") or "unknown")
@@ -445,7 +462,7 @@ def _extract_billing_record(raw: dict[str, Any], *, where: str) -> dict[str, Any
         raise InvoiceFormatError(f"{where}: missing recognized date field (expected one of {', '.join(DATE_FIELDS)})")
     day = _utc_day(day_raw)
     if not day:
-        raise InvoiceFormatError(f"{where}: invalid ISO date prefix {day_raw!r}")
+        raise InvoiceFormatError(f"{where}: cannot read {day_raw!r} as a date")
 
     model = _first_present(raw, MODEL_FIELDS)
     if model is None:

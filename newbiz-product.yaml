@@ -15,7 +15,16 @@ sales_contract:
     - {id: standard, price_minor: 4900, currency: USD, billing_interval: one_time, term_days: 0, entitlement: {}}
   delivery:
     method: archive_only
-    instructions: "Install with: pip install ./llm-budget-guard-pro-0.3.0.tar.gz"
+    instructions: |
+      Extract the archive first: the example below reads files from its examples/ folder. You need Python 3.10 or newer.
+
+      tar -xzf llm-budget-guard-pro-0.3.0.tar.gz
+      cd llm-budget-guard-pro-0.3.0
+      python3 -m venv .venv && . .venv/bin/activate
+      pip install .
+      lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
+
+      The last command prints "matched": true. README.md in the same folder explains the rest.
   activation:
     command: [lbg-pro, reconcile, --usage, examples/usage.jsonl, --invoice, examples/invoice.json, --prices, examples/prices.json]
     stdout_contains: "\"matched\": true"

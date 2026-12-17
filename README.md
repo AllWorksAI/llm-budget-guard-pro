@@ -13,9 +13,12 @@ To block spend, use [LiteLLM proxy budgets](https://docs.litellm.ai/docs/proxy/u
 
 ## Quickstart
 
-Run these from the extracted release folder. All example data is synthetic: the models, prices and amounts are made up.
+Extract the archive first and stay in its folder: the examples below read files from `examples/`. All example data is
+synthetic: the models, prices and amounts are made up.
 
 ```bash
+tar -xzf llm-budget-guard-pro-0.3.0.tar.gz
+cd llm-budget-guard-pro-0.3.0
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
 ```
@@ -88,7 +91,7 @@ instead of passing `--secret`, which other users on the machine can see in the p
 | 0 | Measured, within limits, invoice matched |
 | 1 | `ci-gate`: spend limit or regression limit exceeded |
 | 2 | `reconcile`: discrepancies found. `alert-payload --fail-on-alert`: projected over budget |
-| 3 | Bad input: arguments, a missing or malformed file, an unrecognised export, an unknown `--team` |
+| 3 | Bad input: arguments (including a `--cycle` that is not `YYYY-MM`), a missing or malformed file, an unrecognised export, an unknown `--team` |
 | 4 | Could not measure: no usage rows, or at least one row whose cost cannot be known |
 
 Code 4 takes precedence over 1 and 2. The output lists the total number of unmeasured rows and details for the first 20.
@@ -99,14 +102,21 @@ One JSON object per line. A JSON array of the same objects also works.
 
 | Field | Meaning |
 | --- | --- |
-| `timestamp`, `at`, `date` or `startTime` | ISO 8601 or Unix time. Converted to UTC; no offset means UTC. Required by `reconcile` and `--cycle` |
+| `timestamp`, `at`, `date` or `startTime` | A date or time, see below. Converted to UTC; no offset means UTC. Required by `reconcile` and `--cycle` |
 | `model` | Model name |
 | `cost_micro_usd` (integer), `cost_usd`, `spend` or `response_cost` | Recorded cost, in that order of preference. Used as is |
 | `input_tokens` / `prompt_tokens`, `output_tokens` / `completion_tokens` | Used only when there is no recorded cost. Flat, or inside a `usage` object as provider SDKs return |
 | `team` or `team_id`, `project` | Optional, for attribution |
 
-A row is unmeasured, never counted as $0 or estimated, when it has a negative or invalid cost, incomplete token counts,
-a model without a price, cache tokens without a cache price or in a mix of provider styles, audio tokens, or web search requests.
+Times can be a plain `YYYY-MM-DD`, ISO 8601 such as `2026-12-01T23:30:00.123Z` or `2026-12-01 23:30:00-08`, Go's default
+`2026-12-01 23:30:00.123 -0800 PST`, or Unix seconds or milliseconds. Where a date is required, a row with anything else is
+unmeasured with the reason `missing_date`, including a zone name without an offset (`23:30:00 PST`). The day is never guessed.
+
+A row is also unmeasured, never counted as $0 or estimated, when it has a negative or invalid cost, incomplete token counts,
+a model without a price, cache tokens without a cache price or in a mix of provider styles, audio or image tokens, or web
+search requests. The same holds for token counts that contradict each other: a `total_tokens` that is not input plus output
+(with or without Anthropic's separate cache tokens), or more `reasoning_tokens` than output tokens. Some providers leave
+reasoning tokens out of the output count, so such rows need a recorded cost.
 
 Cached tokens are read from OpenAI's `*_tokens_details` (part of the input count) and Anthropic's
 `cache_read_input_tokens` / `cache_creation_input_tokens` (in addition to the input count).
@@ -162,4 +172,10 @@ than `--tolerance-bps` (default 200, which is 2% of the larger side).
 
 ## Support & Refunds
 
-Contact `content@allworksai.com` with your order ID for delivery assistance, bug reports, or 14-day refund requests.
+For questions and bug reports, write to `content@allworksai.com`. For help with a delivery, or a refund within 14 days of
+buying, add your order ID.
+
+## License
+
+Commercial, see `LICENSE`. In short: the organisation that bought it may use, copy and modify it internally, but not resell
+or redistribute it.
