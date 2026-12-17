@@ -28,7 +28,7 @@ order; nothing is charged. Do not send API keys or real billing exports until we
 Requires Python 3.10+. Clone the pinned release, install it in a virtual environment, and stay in the repository folder: the examples below read files from `examples/`. All example data is synthetic: the models, prices and amounts are made up.
 
 ```bash
-git clone --depth 1 --branch v0.4.3 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+git clone --depth 1 --branch v0.5.0 https://github.com/AllWorksAI/llm-budget-guard-pro.git
 cd llm-budget-guard-pro
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
@@ -37,7 +37,7 @@ pip install .
 You can also run the package without cloning (the examples are in the repository):
 
 ```bash
-pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.3
+pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.5.0
 lbg-pro --help
 ```
 
@@ -101,6 +101,26 @@ lbg-pro alert-payload --team search --usage examples/usage.jsonl --prices exampl
 
 `signature_sha256` is the HMAC-SHA256 of the exact `canonical_json` string. In real use, set `LBG_ALERT_SECRET`
 instead of passing `--secret`, which other users on the machine can see in the process list.
+
+## GitHub Action (CI spend gate)
+
+The repository is also a composite GitHub Action that runs `ci-gate` in your workflow and appends the Markdown
+summary to the job summary. It installs the package inside the runner and makes no network calls except that pip
+build/install step.
+
+```yaml
+- uses: AllWorksAI/llm-budget-guard-pro@v0.5.0
+  with:
+    usage: evals/usage.jsonl        # required
+    prices: evals/prices.json       # optional, for rows without a recorded cost
+    max-usd: "5.00"                 # hard ceiling
+    baseline-usd: "2.80"            # optional regression baseline
+    max-regression-pct: "15"        # optional, default 15
+```
+
+The step fails on exit 1 (ceiling or regression exceeded) or exit 4 (one or more rows could not be measured), so
+an unpriced model is never treated as free. Exit 3 reports bad input. The action exposes `exit-code` and `summary`
+(path to the Markdown report) as outputs.
 
 ## Exit codes
 

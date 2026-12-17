@@ -1,0 +1,75 @@
+name: "LLM Budget Guard CI spend gate"
+description: "Fail a workflow when a usage log exceeds a spend ceiling or regresses against a baseline. Runs offline in your runner."
+author: "AllWorksAI"
+branding:
+  icon: "shield"
+  color: "blue"
+inputs:
+  usage:
+    description: "Path to the usage JSONL/JSON file (relative to the repository root)"
+    required: true
+  prices:
+    description: "Optional JSON or CSV price list for usage rows that carry no recorded cost"
+    required: false
+    default: ""
+  max-usd:
+    description: "Hard ceiling in USD for the run's usage log"
+    required: true
+  baseline-usd:
+    description: "Optional previous-run spend in USD; exceeding it by more than max-regression-pct fails the gate"
+    required: false
+    default: ""
+  max-regression-pct:
+    description: "Allowed regression over baseline-usd, in percent"
+    required: false
+    default: "15"
+  python-version:
+    description: "Python version used to run lbg-pro"
+    required: false
+    default: "3.12"
+outputs:
+  exit-code:
+    description: "0 passed, 1 ceiling/regression exceeded, 3 bad input, 4 cost could not be measured"
+    value: ${{ steps.gate.outputs.exit-code }}
+  summary:
+    description: "Path to the Markdown summary written for this run"
+    value: ${{ steps.gate.outputs.summary }}
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+    - name: Install LLM Budget Guard Pro
+      shell: bash
+      run: python -m pip install --quiet "${{ github.action_path }}"
+    - name: Run CI spend gate
+      id: gate
+      shell: bash
+      env:
+        LBG_USAGE: ${{ inputs.usage }}
+        LBG_PRICES: ${{ inputs.prices }}
+        LBG_MAX_USD: ${{ inputs.max-usd }}
+        LBG_BASELINE_USD: ${{ inputs.baseline-usd }}
+        LBG_MAX_REGRESSION_PCT: ${{ inputs.max-regression-pct }}
+      run: |
+        args=(ci-gate --usage "$LBG_USAGE" --max-usd "$LBG_MAX_USD")
+        if [ -n "$LBG_PRICES" ]; then args+=(--prices "$LBG_PRICES"); fi
+        if [ -n "$LBG_BASELINE_USD" ]; then args+=(--baseline-usd "$LBG_BASELINE_USD"); fi
+        if [ -n "$LBG_MAX_REGRESSION_PCT" ]; then args+=(--max-regression-pct "$LBG_MAX_REGRESSION_PCT"); fi
+        summary="$RUNNER_TEMP/lbg-pro-ci-gate.md"
+        set +e
+        lbg-pro "${args[@]}" > "$summary"
+        code=$?
+        set -e
+        if [ ! -s "$summary" ]; then
+          echo "LLM Budget Guard Pro did not produce a summary (exit $code)" > "$summary"
+        fi
+        cat "$summary"
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        echo "summary=$summary" >> "$GITHUB_OUTPUT"
+        exit "$code"

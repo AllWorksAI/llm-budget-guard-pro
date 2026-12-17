@@ -19,3 +19,18 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - name: Check CLI entry point
         run: lbg-pro reconcile --usage examples/usage.jsonl --invoice examples/invoice.json --prices examples/prices.json
+  action-selftest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        uses: ./
+        with:
+          usage: examples/usage.jsonl
+          prices: examples/prices.json
+          max-usd: "5.00"
+          baseline-usd: "2.80"
+      - name: Check the summary output exists
+        run: test -s "${{ steps.gate.outputs.summary }}"
+      - name: Check the exit code output
+        run: test "${{ steps.gate.outputs.exit-code }}" = "0"
