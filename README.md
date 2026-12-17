@@ -11,12 +11,24 @@ It makes no network calls, needs no account, and has no dependencies beyond Pyth
 **Use something else to enforce budgets.** This tool reads files after the fact and cannot stop a request.
 To block spend, use [LiteLLM proxy budgets](https://docs.litellm.ai/docs/proxy/users) or your provider's own limits.
 
+## Team deployment pilot (planned, not for sale yet)
+
+The CLI is free and MIT-licensed. For a small number of teams we are validating a separate, fixed-scope paid
+**Team Deployment Pilot** ($299 one-time, planned — no instant checkout): help reconciling one real provider
+billing export, adding one custom usage/invoice adapter, and wiring one pull-request spend gate, with 30 days
+of email support for that integration.
+
+If you have tried the free CLI and want to discuss a pilot, email
+[content@allworksai.com](mailto:content@allworksai.com?subject=Team%20Deployment%20Pilot%20Interest%3A%20LLM%20Budget%20Guard)
+with the subject `Team Deployment Pilot Interest: LLM Budget Guard`. This is an interest discussion, not an
+order; nothing is charged. Do not send API keys or real billing exports until we agree how they will be handled.
+
 ## Quickstart
 
 Requires Python 3.10+. Clone the pinned release, install it in a virtual environment, and stay in the repository folder: the examples below read files from `examples/`. All example data is synthetic: the models, prices and amounts are made up.
 
 ```bash
-git clone --depth 1 --branch v0.4.0 https://github.com/AllWorksAI/llm-budget-guard-pro.git
+git clone --depth 1 --branch v0.4.1 https://github.com/AllWorksAI/llm-budget-guard-pro.git
 cd llm-budget-guard-pro
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
@@ -25,7 +37,7 @@ pip install .
 You can also run the package without cloning (the examples are in the repository):
 
 ```bash
-pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.0
+pip install git+https://github.com/AllWorksAI/llm-budget-guard-pro.git@v0.4.1
 lbg-pro --help
 ```
 
