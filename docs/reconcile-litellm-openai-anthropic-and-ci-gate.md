@@ -1,5 +1,7 @@
 # Offline LLM Invoice Reconciliation & PR Eval Spend Gate Guide (LiteLLM, OpenAI, Anthropic)
 
+> Canonical web edition: <https://allworksai.com/products/llm-budget-guard-pro/guide> · Release wheel & SHA256SUMS: <https://github.com/AllWorksAI/llm-budget-guard-pro/releases/tag/v0.5.0> · Issue Forms: <https://github.com/AllWorksAI/llm-budget-guard-pro/issues/new/choose>
+
 When multiple teams share LLM API keys or a proxy gateway, two operational questions come up every month:
 
 1. **Does the provider's invoice agree with our own usage log?**
