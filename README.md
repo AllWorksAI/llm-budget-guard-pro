@@ -27,6 +27,15 @@ order; nothing is charged. Do not send API keys or real billing exports until we
 
 Requires Python 3.10+. Clone the pinned release, install it in a virtual environment, and stay in the repository folder: the examples below read files from `examples/`. All example data is synthetic: the models, prices and amounts are made up.
 
+Zero-git install from the release wheel (checksums in `SHA256SUMS.txt` on the [v0.5.0 release](https://github.com/AllWorksAI/llm-budget-guard-pro/releases/tag/v0.5.0)):
+
+```bash
+pip install https://github.com/AllWorksAI/llm-budget-guard-pro/releases/download/v0.5.0/llm_budget_guard_pro-0.5.0-py3-none-any.whl
+lbg-pro --help
+```
+
+Or clone the immutable release tag to run the synthetic examples:
+
 ```bash
 git clone --depth 1 --branch v0.5.0 https://github.com/AllWorksAI/llm-budget-guard-pro.git
 cd llm-budget-guard-pro
@@ -230,3 +239,5 @@ Bug reports with a minimal synthetic usage/invoice pair are especially useful.
 ## License
 
 MIT, see [`LICENSE`](LICENSE). You may use, modify, redistribute and embed it, including commercially.
+
+> Canonical web guide: <https://allworksai.com/products/llm-budget-guard-pro/guide> · Feedback & pilot inquiry forms: <https://github.com/AllWorksAI/llm-budget-guard-pro/issues/new/choose>
