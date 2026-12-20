@@ -1,0 +1,32 @@
+name: Team Deployment Pilot or Custom Adapter Interest
+description: Discuss a planned fixed-scope Team Deployment Pilot or request support for a provider export/CI spend gate.
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The `lbg-pro` CLI and composite GitHub Action are **free and open source (MIT)**.
+        The separate **Team Deployment Pilot ($299 one-time)** is **planned and not for sale yet** (no instant checkout).
+        This issue records interest or questions only — nothing is charged. For private discussions, email `content@allworksai.com`.
+        Do **not** paste API keys or real billing exports here.
+  - type: textarea
+    id: export_target
+    attributes:
+      label: Target provider billing export(s) and usage log format
+      placeholder: e.g. OpenAI Costs API + LiteLLM SpendLogs JSONL
+    validations:
+      required: true
+  - type: textarea
+    id: ci_environment
+    attributes:
+      label: CI spend gate environment
+      placeholder: e.g. GitHub Actions, GitLab CI, local CLI only
+    validations:
+      required: false
+  - type: textarea
+    id: details
+    attributes:
+      label: What you want reconciled or gated
+      description: Optional context about team attribution, invoice drift checks, or custom adapters.
+    validations:
+      required: true
