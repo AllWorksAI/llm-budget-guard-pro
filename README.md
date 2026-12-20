@@ -218,6 +218,10 @@ than `--tolerance-bps` (default 200, which is 2% of the larger side).
 - Each row is rounded to the nearest micro-USD.
 - Only USD is supported.
 
+## Guides
+
+- [Offline LLM Invoice Reconciliation & PR Eval Spend Gate Guide (LiteLLM, OpenAI, Anthropic)](docs/reconcile-litellm-openai-anthropic-and-ci-gate.md)
+
 ## Getting help
 
 Open an issue at <https://github.com/AllWorksAI/llm-budget-guard-pro/issues> or write to `content@allworksai.com`.
